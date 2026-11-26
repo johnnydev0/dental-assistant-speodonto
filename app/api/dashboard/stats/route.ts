@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { isAuthorized, unauthorized } from '@/lib/auth'
 
-function checkAuth(request: NextRequest): boolean {
-  const token = request.headers.get('Authorization')?.replace('Bearer ', '')
-  return token === process.env.ADMIN_TOKEN
-}
 
 export async function GET(request: NextRequest) {
-  if (!checkAuth(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!isAuthorized(request)) {
+    return unauthorized()
   }
 
   try {

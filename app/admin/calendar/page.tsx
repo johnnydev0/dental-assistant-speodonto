@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { apiFetch } from '@/lib/api-client'
 import Layout from '@/components/Layout'
 import Card from '@/components/Card'
 import { ChevronLeftIcon, ChevronRightIcon, CalendarIcon } from '@heroicons/react/24/outline'
@@ -82,7 +83,7 @@ export default function CalendarPage() {
 
   const fetchBlockedDates = async () => {
     try {
-      const response = await fetch('/api/blocked-dates')
+      const response = await apiFetch('/api/blocked-dates')
       if (response.ok) {
         const data = await response.json()
         setBlockedDates(data.blockedDates || [])
@@ -111,7 +112,7 @@ export default function CalendarPage() {
     try {
       if (blockType === 'full-day') {
         // Bloquear dia inteiro
-        const response = await fetch('/api/blocked-dates', {
+        const response = await apiFetch('/api/blocked-dates', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ date: selectedDate, reason: blockReason || null })
@@ -168,7 +169,7 @@ export default function CalendarPage() {
 
   const unblockDate = async (id: string) => {
     try {
-      const response = await fetch(`/api/blocked-dates?id=${id}`, {
+      const response = await apiFetch(`/api/blocked-dates?id=${id}`, {
         method: 'DELETE'
       })
 

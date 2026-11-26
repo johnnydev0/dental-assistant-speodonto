@@ -1,18 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { isAuthorized, unauthorized } from '@/lib/auth'
 
 // DELETE - Remover horário bloqueado
 export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '')
+  if (!isAuthorized(request)) return unauthorized()
 
-    // Verificar autenticação
-    if (token !== process.env.ADMIN_TOKEN) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+  try {
 
     const { id } = params
 

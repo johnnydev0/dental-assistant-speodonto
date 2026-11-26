@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { apiFetch } from '@/lib/api-client'
 import Link from 'next/link'
 import { formatDistanceToNow, format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -60,7 +61,7 @@ export default function ConversationsPage() {
     setLoading(true)
     try {
       const params = new URLSearchParams({ filter, hours })
-      const res = await fetch(`/api/conversations?${params}`)
+      const res = await apiFetch(`/api/conversations?${params}`)
       const data = await res.json()
       setConversations(data.conversations || [])
     } catch (error) {

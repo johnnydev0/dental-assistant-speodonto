@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { isAuthorized, unauthorized } from '@/lib/auth'
 import { z } from 'zod'
 
 const prescriptionSchema = z.object({
@@ -7,15 +8,11 @@ const prescriptionSchema = z.object({
   content: z.string().min(1)
 })
 
-function checkAuth(request: NextRequest): boolean {
-  const token = request.headers.get('Authorization')?.replace('Bearer ', '')
-  return token === process.env.ADMIN_TOKEN
-}
 
 // GET - Lista todas as receitas
 export async function GET(request: NextRequest) {
-  if (!checkAuth(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!isAuthorized(request)) {
+    return unauthorized()
   }
 
   try {
@@ -47,8 +44,8 @@ export async function GET(request: NextRequest) {
 
 // POST - Cria nova receita
 export async function POST(request: NextRequest) {
-  if (!checkAuth(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!isAuthorized(request)) {
+    return unauthorized()
   }
 
   try {

@@ -1,16 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { isAuthorized, unauthorized } from '@/lib/auth'
 
 export async function GET(request: NextRequest) {
+  if (!isAuthorized(request)) return unauthorized()
+
   try {
     const { searchParams } = new URL(request.url)
     const month = searchParams.get('month') // YYYY-MM
-    const token = request.headers.get('authorization')?.replace('Bearer ', '')
-
-    // Verificar autenticação
-    if (token !== process.env.ADMIN_TOKEN) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
 
     // Se não passar mês, pega o mês atual
     let year: number

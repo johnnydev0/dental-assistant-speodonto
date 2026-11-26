@@ -51,7 +51,7 @@ export default function LoginPage() {
         <div className="text-center mb-8">
           <div className="text-6xl mb-4">🦷</div>
           <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Clínica Odontológica
+            Clínica Speodonto
           </h1>
           <p className="text-gray-600">Painel Administrativo</p>
         </div>
@@ -82,15 +82,6 @@ export default function LoginPage() {
               {loading ? "Validando..." : "Acessar Painel"}
             </Button>
 
-            <div className="mt-6 p-4 bg-blue-50 rounded-lg">
-              <p className="text-xs text-gray-700">
-                <strong>💡 Dica:</strong> O token de acesso é definido na
-                variável de ambiente{" "}
-                <code className="bg-white px-1 py-0.5 rounded">
-                  ADMIN_TOKEN
-                </code>
-              </p>
-            </div>
           </form>
         </Card>
 

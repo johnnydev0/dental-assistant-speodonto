@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { isAuthorized, unauthorized } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: NextRequest) {
+  if (!isAuthorized(request)) return unauthorized()
+
   try {
     const searchParams = request.nextUrl.searchParams
     const filter = searchParams.get('filter') // 'all', 'recent', 'with_appointment', 'problematic'

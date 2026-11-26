@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { isAuthorized, unauthorized } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
 // GET - Listar todos os dias bloqueados
 export async function GET(request: NextRequest) {
+  if (!isAuthorized(request)) return unauthorized()
+
   try {
     const blockedDates = await prisma.blockedDate.findMany({
       orderBy: {
@@ -32,6 +35,8 @@ export async function GET(request: NextRequest) {
 
 // POST - Bloquear um dia
 export async function POST(request: NextRequest) {
+  if (!isAuthorized(request)) return unauthorized()
+
   try {
     const body = await request.json()
     const { date, reason } = body
@@ -85,6 +90,8 @@ export async function POST(request: NextRequest) {
 
 // DELETE - Desbloquear um dia
 export async function DELETE(request: NextRequest) {
+  if (!isAuthorized(request)) return unauthorized()
+
   try {
     const { searchParams } = new URL(request.url)
     const date = searchParams.get('date')

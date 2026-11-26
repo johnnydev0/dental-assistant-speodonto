@@ -1,18 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { isAuthorized, unauthorized } from '@/lib/auth'
 
 // GET - Buscar todos os horários bloqueados
 export async function GET(request: NextRequest) {
+  if (!isAuthorized(request)) return unauthorized()
+
   try {
     const { searchParams } = new URL(request.url)
     const startDate = searchParams.get('startDate')
     const endDate = searchParams.get('endDate')
-    const token = request.headers.get('authorization')?.replace('Bearer ', '')
-
-    // Verificar autenticação
-    if (token !== process.env.ADMIN_TOKEN) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
 
     // Construir filtros
     const where: any = {}
@@ -44,13 +41,9 @@ export async function GET(request: NextRequest) {
 
 // POST - Criar novo horário bloqueado
 export async function POST(request: NextRequest) {
-  try {
-    const token = request.headers.get('authorization')?.replace('Bearer ', '')
+  if (!isAuthorized(request)) return unauthorized()
 
-    // Verificar autenticação
-    if (token !== process.env.ADMIN_TOKEN) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+  try {
 
     const body = await request.json()
     const { date, startTime, endTime, reason } = body

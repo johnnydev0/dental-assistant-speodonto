@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { isAuthorized, unauthorized } from '@/lib/auth'
 import { z } from 'zod'
 
 // Schema de validação
@@ -62,16 +63,11 @@ async function checkTimeConflict(
   return false // Sem conflito
 }
 
-// Middleware de autenticação simples
-function checkAuth(request: NextRequest): boolean {
-  const token = request.headers.get('Authorization')?.replace('Bearer ', '')
-  return token === process.env.ADMIN_TOKEN
-}
 
 // GET - Lista todos os agendamentos
 export async function GET(request: NextRequest) {
-  if (!checkAuth(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!isAuthorized(request)) {
+    return unauthorized()
   }
 
   try {
@@ -113,8 +109,8 @@ export async function GET(request: NextRequest) {
 
 // POST - Cria novo agendamento
 export async function POST(request: NextRequest) {
-  if (!checkAuth(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!isAuthorized(request)) {
+    return unauthorized()
   }
 
   try {

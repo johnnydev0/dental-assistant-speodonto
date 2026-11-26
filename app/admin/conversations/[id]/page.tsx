@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { apiFetch } from '@/lib/api-client'
 import { useParams, useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -47,7 +48,7 @@ export default function ConversationDetailPage() {
 
   const fetchConversation = async () => {
     try {
-      const res = await fetch(`/api/conversations/${params.id}`)
+      const res = await apiFetch(`/api/conversations/${params.id}`)
       const data = await res.json()
 
       if (data.success) {

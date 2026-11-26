@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { isAuthorized, unauthorized } from '@/lib/auth'
 import { z } from 'zod'
 
 export const runtime = 'nodejs'
@@ -17,10 +18,6 @@ const updateSchema = z.object({
   status: z.enum(['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED']).optional()
 })
 
-function checkAuth(request: NextRequest): boolean {
-  const token = request.headers.get('Authorization')?.replace('Bearer ', '')
-  return token === process.env.ADMIN_TOKEN
-}
 
 // Função para verificar conflito de horários
 async function checkTimeConflict(
@@ -72,8 +69,8 @@ export async function GET(
   request: NextRequest,
   context: { params: { id: string } }
 ) {
-  if (!checkAuth(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!isAuthorized(request)) {
+    return unauthorized()
   }
 
   try {
@@ -110,8 +107,8 @@ export async function PATCH(
   request: NextRequest,
   context: { params: { id: string } }
 ) {
-  if (!checkAuth(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!isAuthorized(request)) {
+    return unauthorized()
   }
 
   try {
@@ -195,8 +192,8 @@ export async function DELETE(
   request: NextRequest,
   context: { params: { id: string } }
 ) {
-  if (!checkAuth(request)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!isAuthorized(request)) {
+    return unauthorized()
   }
 
   try {
