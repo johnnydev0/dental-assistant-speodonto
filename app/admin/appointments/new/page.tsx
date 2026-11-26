@@ -7,18 +7,10 @@ import Card from "@/components/Card";
 import Button from "@/components/Button";
 import Input from "@/components/Input";
 import Select from "@/components/Select";
-import { DEFAULT_DURATION_MINUTES, SERVICES, optionsWithCurrent } from "@/lib/catalog";
-import { VALID_TIMES } from "@/lib/scheduling/dates";
+import { DEFAULT_DURATION_MINUTES, optionsWithCurrent } from "@/lib/catalog";
+import { allTimes } from "@/lib/settings-shared";
+import { useClinicSettings } from "@/lib/use-settings";
 
-const timeOptions = [
-  { value: "", label: "Selecione" },
-  ...VALID_TIMES.map((t) => ({ value: t, label: t })),
-];
-
-const serviceOptions = [
-  { value: "", label: "Selecione um serviço" },
-  ...optionsWithCurrent(SERVICES),
-];
 
 const statusOptions = [
   { value: "PENDING", label: "Pendente" },
@@ -28,6 +20,9 @@ const statusOptions = [
 
 export default function NewAppointmentPage() {
   const router = useRouter();
+  const settings = useClinicSettings();
+  const serviceOptions = [{ value: "", label: "Selecione um serviço" }, ...optionsWithCurrent(settings.services)];
+  const timeOptions = [{ value: "", label: "Selecione" }, ...allTimes(settings).map((t) => ({ value: t, label: t }))];
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [dateDisplay, setDateDisplay] = useState("");

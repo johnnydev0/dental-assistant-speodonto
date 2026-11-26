@@ -11,6 +11,7 @@ import {
   ChatBubbleLeftRightIcon,
   ChartBarIcon,
   ArrowRightOnRectangleIcon,
+  Cog6ToothIcon,
 } from "@heroicons/react/24/outline";
 import {
   HomeIcon as HomeIconSolid,
@@ -66,6 +67,16 @@ export default function Layout({ children }: LayoutProps) {
             </h1>
             <p className="text-xs text-gray-500">Painel Administrativo</p>
           </div>
+          <div className="flex items-center gap-1">
+          <Link
+            href="/admin/settings"
+            className={`flex items-center gap-1 text-sm px-2 py-1 rounded-lg ${
+              pathname === "/admin/settings" ? "text-blue-600" : "text-gray-600 hover:text-blue-600"
+            }`}
+          >
+            <Cog6ToothIcon className="h-5 w-5" />
+            <span className="hidden sm:inline">Configurações</span>
+          </Link>
           <button
             onClick={logout}
             className="flex items-center gap-1 text-sm text-gray-600 hover:text-red-600 px-2 py-1 rounded-lg"
@@ -73,6 +84,7 @@ export default function Layout({ children }: LayoutProps) {
             <ArrowRightOnRectangleIcon className="h-5 w-5" />
             <span>Sair</span>
           </button>
+          </div>
         </div>
       </header>
 

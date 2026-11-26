@@ -7,8 +7,9 @@ import Card from "@/components/Card";
 import Button from "@/components/Button";
 import Input from "@/components/Input";
 import Select from "@/components/Select";
-import { DEFAULT_DURATION_MINUTES, SERVICES, optionsWithCurrent } from "@/lib/catalog";
-import { VALID_TIMES } from "@/lib/scheduling/dates";
+import { DEFAULT_DURATION_MINUTES, optionsWithCurrent } from "@/lib/catalog";
+import { allTimes } from "@/lib/settings-shared";
+import { useClinicSettings } from "@/lib/use-settings";
 import { formatPhone, telLink, whatsappLink } from "@/lib/phone";
 import {
   PhoneIcon,
@@ -51,6 +52,7 @@ export default function AppointmentDetailPage() {
   const router = useRouter();
   const params = useParams();
   const id = params.id as string;
+  const settings = useClinicSettings();
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -272,7 +274,7 @@ export default function AppointmentDetailPage() {
                   name="service"
                   value={formData.service}
                   onChange={handleChange}
-                  options={optionsWithCurrent(SERVICES, formData.service)}
+                  options={optionsWithCurrent(settings.services, formData.service)}
                 />
 
                 <div className="grid grid-cols-2 gap-3">
@@ -295,7 +297,7 @@ export default function AppointmentDetailPage() {
                     name="time"
                     value={formData.time}
                     onChange={handleChange}
-                    options={optionsWithCurrent(VALID_TIMES, formData.time)}
+                    options={optionsWithCurrent(allTimes(settings), formData.time)}
                   />
                 </div>
 

@@ -14,13 +14,21 @@ import {
 
 type TimeRange = { startTime: string; endTime: string };
 
+/** Horários de atendimento e janela de agendamento (vêm das Configurações) */
+export interface ScheduleConfig {
+  times: string[];
+  maxDaysAhead: number;
+}
+
+export const DEFAULT_SCHEDULE: ScheduleConfig = { times: VALID_TIMES, maxDaysAhead: MAX_DAYS_AHEAD };
+
 function isInBlockedRange(time: string, ranges: TimeRange[]): boolean {
   return ranges.some((r) => time >= r.startTime && time < r.endTime);
 }
 
 /** Último dia em que a agenda aceita marcações */
-export function lastBookableDate(): string {
-  return addDays(nowInBR().date, MAX_DAYS_AHEAD);
+export function lastBookableDate(cfg: ScheduleConfig = DEFAULT_SCHEDULE): string {
+  return addDays(nowInBR().date, cfg.maxDaysAhead);
 }
 
 /**
@@ -31,11 +39,12 @@ export function lastBookableDate(): string {
 export async function getAvailability(
   from: string,
   to: string,
-  excludeAppointmentId?: string
+  excludeAppointmentId?: string,
+  cfg: ScheduleConfig = DEFAULT_SCHEDULE
 ): Promise<Map<string, string[]>> {
   const now = nowInBR();
   const start = from < now.date ? now.date : from;
-  const limit = lastBookableDate();
+  const limit = lastBookableDate(cfg);
   const end = to > limit ? limit : to;
   const result = new Map<string, string[]>();
   if (start > end) return result;
@@ -78,7 +87,7 @@ export async function getAvailability(
 
     const occupied = occupiedByDay.get(day) ?? new Set<string>();
     const blocked = blockedByDay.get(day) ?? [];
-    const times = VALID_TIMES.filter(
+    const times = cfg.times.filter(
       (t) =>
         !occupied.has(t) &&
         !isInBlockedRange(t, blocked) &&
@@ -97,23 +106,24 @@ export async function getAvailability(
 export async function checkSlot(
   date: string,
   time: string,
-  excludeAppointmentId?: string
+  excludeAppointmentId?: string,
+  cfg: ScheduleConfig = DEFAULT_SCHEDULE
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (!isValidYmd(date)) {
     return { ok: false, reason: "Data inválida. Use o formato YYYY-MM-DD." };
   }
-  if (!VALID_TIMES.includes(time)) {
-    return { ok: false, reason: `Horário inválido. Horários de atendimento: ${VALID_TIMES.join(", ")}.` };
+  if (!cfg.times.includes(time)) {
+    return { ok: false, reason: `Horário inválido. Horários de atendimento: ${cfg.times.join(", ")}.` };
   }
 
   const now = nowInBR();
   if (date < now.date || (date === now.date && time <= now.time)) {
     return { ok: false, reason: `A data ${formatBR(date)} às ${time} já passou.` };
   }
-  if (date > lastBookableDate()) {
+  if (date > lastBookableDate(cfg)) {
     return {
       ok: false,
-      reason: `A agenda está aberta somente até ${formatBR(lastBookableDate())}.`,
+      reason: `A agenda está aberta somente até ${formatBR(lastBookableDate(cfg))}.`,
     };
   }
 

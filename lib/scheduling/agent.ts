@@ -1,13 +1,8 @@
 import OpenAI from "openai";
 import { prisma } from "@/lib/prisma";
 import { zapiService } from "@/lib/zapi-service";
-import conveniosData from "@/lib/convenios.json";
-import { SERVICES } from "@/lib/catalog";
+import { allTimes, getSettings, type ClinicSettings } from "@/lib/settings";
 import {
-  AFTERNOON_TIMES,
-  MORNING_TIMES,
-  VALID_TIMES,
-  MAX_DAYS_AHEAD,
   extractExplicitDates,
   formatBR,
   fromDbDate,
@@ -23,6 +18,7 @@ import {
   getAvailability,
   getUpcomingAppointments,
   lastBookableDate,
+  type ScheduleConfig,
 } from "./availability";
 
 type ChatParam = OpenAI.Chat.Completions.ChatCompletionMessageParam;
@@ -48,7 +44,6 @@ export interface AgentResult {
 const MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
 const MAX_TOOL_ROUNDS = 6;
 const MAX_DAYS_PER_QUERY = 5;
-const ATTENDANT_PHONE = process.env.ATTENDANT_PHONE || "5511998720327";
 const CLINIC_PHONE = "(11) 4184-4602";
 
 const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || "" });
@@ -66,13 +61,10 @@ function normalizeName(value: string): string {
     .toUpperCase();
 }
 
-const CONVENIOS = Array.from(new Set(conveniosData.map((c) => c.trim())));
-const CONVENIOS_NORMALIZED = new Map(CONVENIOS.map((c) => [normalizeName(c), c]));
-
-function resolveConvenio(raw: string): { ok: true; label: string } | { ok: false } {
+function resolveConvenio(raw: string, convenios: string[]): { ok: true; label: string } | { ok: false } {
   const normalized = normalizeName(raw);
   if (normalized === "PARTICULAR") return { ok: true, label: "Particular" };
-  const match = CONVENIOS_NORMALIZED.get(normalized);
+  const match = convenios.find((c) => normalizeName(c) === normalized);
   return match ? { ok: true, label: `Convênio: ${match}` } : { ok: false };
 }
 
@@ -201,6 +193,8 @@ type ToolResult = Record<string, unknown>;
 
 interface ToolRuntime {
   ctx: AgentContext;
+  settings: ClinicSettings;
+  cfg: ScheduleConfig;
   actions: AgentAction[];
   /** Mensagens finais montadas com os dados gravados no banco (substituem o texto da IA) */
   confirmations: string[];
@@ -231,13 +225,14 @@ function toDayOptions(entries: [string, string[]][]): DayOption[] {
 }
 
 /** Todos os dias com vaga dentro da janela da agenda (hoje até hoje + MAX_DAYS_AHEAD) */
-async function fullWindowAvailability(): Promise<[string, string[]][]> {
-  return Array.from((await getAvailability(nowInBR().date, lastBookableDate())).entries());
+async function fullWindowAvailability(cfg: ScheduleConfig): Promise<[string, string[]][]> {
+  return Array.from((await getAvailability(nowInBR().date, lastBookableDate(cfg), undefined, cfg)).entries());
 }
 
-async function toolConsultarHorarios(args: any): Promise<ToolResult> {
+async function toolConsultarHorarios(args: any, rt: ToolRuntime): Promise<ToolResult> {
+  const { cfg, settings } = rt;
   const today = nowInBR().date;
-  const limit = lastBookableDate();
+  const limit = lastBookableDate(cfg);
   const janela = `de ${formatBR(today)} até ${formatBR(limit)}`;
 
   const requestedStart = isValidYmd(args.data_inicio) ? args.data_inicio : today;
@@ -246,7 +241,7 @@ async function toolConsultarHorarios(args: any): Promise<ToolResult> {
   // Pedido inteiro no passado ou inteiro depois da janela: não há o que consultar,
   // devolve as opções reais mais próximas para a IA oferecer.
   if (requestedEnd < today || requestedStart > limit) {
-    const all = await fullWindowAvailability();
+    const all = await fullWindowAvailability(cfg);
     const alternativas = toDayOptions(requestedStart > limit ? all.slice(-3) : all.slice(0, 3));
     return {
       dias: [],
@@ -262,11 +257,11 @@ async function toolConsultarHorarios(args: any): Promise<ToolResult> {
   const end = requestedEnd > limit ? limit : requestedEnd;
 
   const periodTimes =
-    args.periodo === "manha" ? MORNING_TIMES : args.periodo === "tarde" ? AFTERNOON_TIMES : VALID_TIMES;
+    args.periodo === "manha" ? settings.morningTimes : args.periodo === "tarde" ? settings.afternoonTimes : cfg.times;
   const weekdays: number[] = Array.isArray(args.dias_semana) ? args.dias_semana : [];
 
   const matching: [string, string[]][] = [];
-  for (const [day, times] of Array.from((await getAvailability(start, end)).entries())) {
+  for (const [day, times] of Array.from((await getAvailability(start, end, undefined, cfg)).entries())) {
     if (weekdays.length > 0 && !weekdays.includes(weekdayIndex(day))) continue;
     const filtered = times.filter((t) => periodTimes.includes(t));
     if (filtered.length > 0) matching.push([day, filtered]);
@@ -278,7 +273,7 @@ async function toolConsultarHorarios(args: any): Promise<ToolResult> {
       periodo_consultado: `${formatBR(start)} a ${formatBR(end)}`,
       dias: [],
       aviso: "Nenhum horário livre com esses filtros. Diga isso ao paciente e ofereça as alternativas.",
-      alternativas: toDayOptions((await fullWindowAvailability()).slice(0, 3)),
+      alternativas: toDayOptions((await fullWindowAvailability(cfg)).slice(0, 3)),
     };
   }
 
@@ -305,7 +300,7 @@ async function toolAgendarConsulta(args: any, rt: ToolRuntime): Promise<ToolResu
     return { sucesso: false, erro: "Serviço ausente. Pergunte qual serviço o paciente deseja." };
   }
 
-  const convenio = resolveConvenio(str(args.convenio));
+  const convenio = resolveConvenio(str(args.convenio), rt.settings.convenios);
   if (!convenio.ok) {
     return {
       sucesso: false,
@@ -315,7 +310,7 @@ async function toolAgendarConsulta(args: any, rt: ToolRuntime): Promise<ToolResu
 
   const date = str(args.data);
   const time = normalizeTime(args.horario) ?? str(args.horario);
-  const slot = await checkSlot(date, time);
+  const slot = await checkSlot(date, time, undefined, rt.cfg);
   if (!slot.ok) {
     return { sucesso: false, erro: slot.reason + " Consulte os horários novamente e ofereça outra opção." };
   }
@@ -374,7 +369,7 @@ async function toolRemarcarConsulta(args: any, rt: ToolRuntime): Promise<ToolRes
 
   const date = str(args.nova_data);
   const time = normalizeTime(args.novo_horario) ?? str(args.novo_horario);
-  const slot = await checkSlot(date, time, appointment.id);
+  const slot = await checkSlot(date, time, appointment.id, rt.cfg);
   if (!slot.ok) {
     return { sucesso: false, erro: slot.reason + " Consulte os horários novamente e ofereça outra opção." };
   }
@@ -437,7 +432,7 @@ async function toolTransferirParaAtendente(args: any, rt: ToolRuntime): Promise<
   const motivo = str(args.motivo) || "Paciente pediu atendimento humano";
   try {
     await zapiService.sendText({
-      phone: ATTENDANT_PHONE,
+      phone: rt.settings.attendantPhone,
       message:
         `🔔 *Solicitação de atendimento humano*\n\n` +
         `👤 Nome: ${rt.ctx.senderName}\n` +
@@ -467,7 +462,7 @@ async function runTool(name: string, rawArgs: string, rt: ToolRuntime): Promise<
   try {
     switch (name) {
       case "consultar_horarios":
-        return await toolConsultarHorarios(args);
+        return await toolConsultarHorarios(args, rt);
       case "agendar_consulta":
         return await toolAgendarConsulta(args, rt);
       case "remarcar_consulta":
@@ -489,9 +484,9 @@ async function runTool(name: string, rawArgs: string, rt: ToolRuntime): Promise<
 // Prompt
 // ---------------------------------------------------------------------------
 
-async function buildSystemPrompt(ctx: AgentContext): Promise<string> {
+async function buildSystemPrompt(ctx: AgentContext, settings: ClinicSettings, cfg: ScheduleConfig): Promise<string> {
   const now = nowInBR();
-  const limit = lastBookableDate();
+  const limit = lastBookableDate(cfg);
   const upcoming = await getUpcomingAppointments(ctx.phoneNumber);
 
   const upcomingText =
@@ -508,7 +503,7 @@ async function buildSystemPrompt(ctx: AgentContext): Promise<string> {
 
 === HOJE E JANELA DA AGENDA ===
 Hoje é ${weekdayName(now.date)}, ${formatBR(now.date)} (${now.date}), ${now.time} — horário de Brasília.
-Só é possível agendar de HOJE até ${weekdayName(limit)}, ${formatBR(limit)} (próximos ${MAX_DAYS_AHEAD} dias).
+Só é possível agendar de HOJE até ${weekdayName(limit)}, ${formatBR(limit)} (próximos ${cfg.maxDaysAhead} dias).
 Não existe vaga antes de hoje nem depois de ${formatBR(limit)}. NUNCA ofereça, cite ou sugira uma data passada.
 
 === CLÍNICA ===
@@ -516,16 +511,16 @@ Telefone: ${CLINIC_PHONE}
 Endereço: Av. Delfino Cerqueira, 672, Centro, Carapicuíba - SP
 E-mail: speodonto@gmail.com
 Pagamento: débito, crédito, PIX e dinheiro.
-Atendimento: segunda a sexta. Horários das consultas: manhã ${MORNING_TIMES.join(", ")}; tarde ${AFTERNOON_TIMES.join(", ")}.
+Atendimento: segunda a sexta. Horários das consultas: manhã ${settings.morningTimes.join(", ") || "sem atendimento"}; tarde ${settings.afternoonTimes.join(", ") || "sem atendimento"}.
 Valores: "Os valores são informados durante a consulta de avaliação."
 
 === SERVIÇOS ===
-${SERVICES.filter((x) => x !== "Outro").join(", ")}.
+${settings.services.filter((x) => x !== "Outro").join(", ")}.
 Use no agendamento o nome do serviço exatamente como nesta lista.
 Geralmente não cobertos por convênio (particular): canal, implantes, aparelho ortodôntico, clareamento, prótese completa.
 
 === CONVÊNIOS ACEITOS ===
-${CONVENIOS.join(", ")}
+${settings.convenios.join(", ") || "Nenhum convênio aceito no momento — somente particular."}
 (A comparação ignora maiúsculas/minúsculas e acentos.)
 
 === CONSULTAS FUTURAS DESTE PACIENTE (telefone ${ctx.phoneNumber}) ===
@@ -563,10 +558,12 @@ export async function runSchedulingAgent(
   history: HistoryMessage[],
   ctx: AgentContext
 ): Promise<AgentResult> {
-  const rt: ToolRuntime = { ctx, actions: [], confirmations: [] };
+  const settings = await getSettings();
+  const cfg: ScheduleConfig = { times: allTimes(settings), maxDaysAhead: settings.maxDaysAhead };
+  const rt: ToolRuntime = { ctx, settings, cfg, actions: [], confirmations: [] };
   let correctedPastDate = false;
   const messages: ChatParam[] = [
-    { role: "system", content: await buildSystemPrompt(ctx) },
+    { role: "system", content: await buildSystemPrompt(ctx, settings, cfg) },
     ...history.map((m) => ({ role: m.role, content: m.content })),
   ];
 
@@ -593,7 +590,7 @@ export async function runSchedulingAgent(
 
       console.warn("⚠️ Resposta da IA citou data passada:", pastDates, "|", reply);
       if (correctedPastDate) {
-        return { reply: await nextSlotsMessage(), actions: rt.actions };
+        return { reply: await nextSlotsMessage(cfg), actions: rt.actions };
       }
       correctedPastDate = true;
       messages.push({ role: "assistant", content: reply });
@@ -632,10 +629,10 @@ function findPastDates(text: string): string[] {
 }
 
 /** Resposta de segurança montada direto da agenda (usada se a IA insistir numa data passada) */
-async function nextSlotsMessage(): Promise<string> {
-  const options = toDayOptions((await fullWindowAvailability()).slice(0, 3));
+async function nextSlotsMessage(cfg: ScheduleConfig): Promise<string> {
+  const options = toDayOptions((await fullWindowAvailability(cfg)).slice(0, 3));
   if (options.length === 0) {
-    return `No momento não há horários livres até ${formatBR(lastBookableDate())}. Por favor, ligue ${CLINIC_PHONE}.`;
+    return `No momento não há horários livres até ${formatBR(lastBookableDate(cfg))}. Por favor, ligue ${CLINIC_PHONE}.`;
   }
   const lines = options.map(
     (o) => `📅 ${o.dia_semana.charAt(0).toUpperCase() + o.dia_semana.slice(1)}, ${o.data_formatada}: ${o.horarios.join(", ")}`

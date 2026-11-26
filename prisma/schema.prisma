@@ -103,3 +103,11 @@ enum MessageRole {
   ASSISTANT
   SYSTEM
 }
+
+// Configurações editáveis no painel (convênios, serviços, horários...).
+// value = JSON; chaves e valores padrão em lib/settings-shared.ts
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

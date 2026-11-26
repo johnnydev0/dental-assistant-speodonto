@@ -4,7 +4,9 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { formatPhone } from "@/lib/phone";
-import { VALID_TIMES, addDays, formatBR, isValidYmd, nowInBR, weekdayName } from "@/lib/scheduling/dates";
+import { addDays, formatBR, isValidYmd, nowInBR, weekdayName } from "@/lib/scheduling/dates";
+import { allTimes } from "@/lib/settings-shared";
+import { useClinicSettings } from "@/lib/use-settings";
 
 interface Appointment {
   id: string;
@@ -34,6 +36,7 @@ function PrintDay() {
   const params = useSearchParams();
   const requested = params.get("date") ?? "";
   const date = isValidYmd(requested) ? requested : nowInBR().date;
+  const settings = useClinicSettings();
 
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [blocked, setBlocked] = useState<BlockedSlot[]>([]);
@@ -57,7 +60,7 @@ function PrintDay() {
   }, [date]);
 
   // Os 7 horários fixos + qualquer horário fora do padrão marcado pelo painel
-  const times = Array.from(new Set([...VALID_TIMES, ...appointments.map((a) => a.time)])).sort();
+  const times = Array.from(new Set([...allTimes(settings), ...appointments.map((a) => a.time)])).sort();
   const blockedReason = (time: string) => {
     const slot = blocked.find((s) => time >= s.startTime && time < s.endTime);
     return slot ? slot.reason || "Bloqueado" : null;
