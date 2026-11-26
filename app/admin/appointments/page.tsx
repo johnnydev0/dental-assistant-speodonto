@@ -12,10 +12,13 @@ import {
   FunnelIcon,
   NoSymbolIcon,
   MagnifyingGlassIcon,
-  XMarkIcon
+  XMarkIcon,
+  ArrowDownTrayIcon,
+  PrinterIcon
 } from '@heroicons/react/24/outline'
 import { useRouter } from 'next/navigation'
 import { formatPhone, telLink } from '@/lib/phone'
+import ExportDialog from '@/components/ExportDialog'
 import { addDays, nowInBR } from '@/lib/scheduling/dates'
 
 interface Appointment {
@@ -44,6 +47,7 @@ export default function AppointmentsPage() {
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | 'upcoming' | 'today'>('upcoming')
   const [search, setSearch] = useState('')
+  const [showExport, setShowExport] = useState(false)
 
   useEffect(() => {
     fetchAppointments()
@@ -164,14 +168,31 @@ export default function AppointmentsPage() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-bold text-gray-900">Agendamentos</h2>
-          <Button
-            onClick={() => router.push('/admin/appointments/new')}
-            size="sm"
-            className="flex items-center space-x-1"
-          >
-            <PlusIcon className="h-5 w-5" />
-            <span>Novo</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => router.push('/admin/print/day')}
+              className="p-2 rounded-lg border border-gray-300 bg-white text-gray-700"
+              title="Imprimir agenda do dia"
+              aria-label="Imprimir agenda do dia"
+            >
+              <PrinterIcon className="h-5 w-5" />
+            </button>
+            <button
+              onClick={() => setShowExport(true)}
+              className="flex items-center gap-1 px-3 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-sm font-medium"
+            >
+              <ArrowDownTrayIcon className="h-5 w-5" />
+              <span>Exportar</span>
+            </button>
+            <Button
+              onClick={() => router.push('/admin/appointments/new')}
+              size="sm"
+              className="flex items-center space-x-1"
+            >
+              <PlusIcon className="h-5 w-5" />
+              <span>Novo</span>
+            </Button>
+          </div>
         </div>
 
         {/* Filtros */}
@@ -332,6 +353,7 @@ export default function AppointmentsPage() {
           </Card>
         )}
       </div>
+      {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
     </Layout>
   )
 }
