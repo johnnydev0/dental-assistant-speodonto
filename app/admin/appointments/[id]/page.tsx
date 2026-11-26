@@ -1,489 +1,311 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter, useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import {
+  CalendarIcon,
+  ChatBubbleLeftIcon,
+  ChatBubbleLeftRightIcon,
+  ClockIcon,
+  PhoneIcon,
+} from "@heroicons/react/24/outline";
 import Layout from "@/components/Layout";
 import Card from "@/components/Card";
 import Button from "@/components/Button";
-import Input from "@/components/Input";
-import Select from "@/components/Select";
-import { DEFAULT_DURATION_MINUTES, optionsWithCurrent } from "@/lib/catalog";
-import { allTimes } from "@/lib/settings-shared";
-import { useClinicSettings } from "@/lib/use-settings";
+import AppointmentForm, { type AppointmentFormValues } from "@/components/AppointmentForm";
+import CancelDialog from "@/components/CancelDialog";
+import { CardListSkeleton } from "@/components/Skeleton";
+import { useToast } from "@/components/Toast";
+import { apiFetch } from "@/lib/api-client";
+import { DEFAULT_DURATION_MINUTES } from "@/lib/catalog";
 import { formatPhone, telLink, whatsappLink } from "@/lib/phone";
-import {
-  PhoneIcon,
-  CalendarIcon,
-  ClockIcon,
-  ChatBubbleLeftIcon,
-} from "@heroicons/react/24/outline";
+import { formatBR, nowInBR, weekdayName } from "@/lib/scheduling/dates";
+import { APPOINTMENT_STATUS_COLOR, APPOINTMENT_STATUS_LABEL, splitNotes } from "@/lib/status";
 
+interface Appointment {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  service: string;
+  date: string;
+  time: string;
+  duration: number;
+  status: string;
+  notes: string | null;
+  conversationId: string | null;
+  createdAt: string;
+}
 
-const statusOptions = [
-  { value: "PENDING", label: "Pendente" },
-  { value: "CONFIRMED", label: "Confirmado" },
-  { value: "COMPLETED", label: "Concluído" },
-  { value: "CANCELLED", label: "Cancelado" },
-];
-
-const durationOptions = [
-  { value: "15", label: "15 minutos" },
-  { value: "30", label: "30 minutos" },
-  { value: "45", label: "45 minutos" },
-  { value: "60", label: "1 hora" },
-  { value: "90", label: "1h 30min" },
-  { value: "120", label: "2 horas" },
-  { value: "180", label: "3 horas" },
-];
-
-function formatDuration(minutes: number): string {
-  if (minutes < 60) {
-    return `${minutes} min`;
-  }
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  if (mins === 0) {
-    return `${hours}h`;
-  }
-  return `${hours}h ${mins}min`;
+function StatusBadge({ status }: { status: string }) {
+  return (
+    <span className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${APPOINTMENT_STATUS_COLOR[status] ?? "bg-gray-100"}`}>
+      {APPOINTMENT_STATUS_LABEL[status] ?? status}
+    </span>
+  );
 }
 
 export default function AppointmentDetailPage() {
   const router = useRouter();
-  const params = useParams();
-  const id = params.id as string;
-  const settings = useClinicSettings();
+  const { id } = useParams() as { id: string };
+  const toast = useToast();
 
+  const [appointment, setAppointment] = useState<Appointment | null>(null);
+  const [history, setHistory] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [error, setError] = useState("");
-  const [dateDisplay, setDateDisplay] = useState("");
+  const [cancelOpen, setCancelOpen] = useState(false);
 
-  const [formData, setFormData] = useState({
-    customerName: "",
-    customerPhone: "",
-    service: "",
-    date: "",
-    time: "",
-    duration: DEFAULT_DURATION_MINUTES,
-    notes: "",
-    status: "CONFIRMED",
-  });
-
-  useEffect(() => {
-    fetchAppointment();
+  const load = useCallback(async () => {
+    const response = await apiFetch(`/api/appointments/${id}`);
+    if (!response.ok) {
+      setLoading(false);
+      return;
+    }
+    const data: Appointment = await response.json();
+    setAppointment(data);
+    setLoading(false);
+    const others = await apiFetch(`/api/appointments?phone=${encodeURIComponent(data.customerPhone)}&order=desc`);
+    if (others.ok) setHistory(((await others.json()) as Appointment[]).filter((a) => a.id !== data.id));
   }, [id]);
 
-  // Converter ISO para DD/MM/YYYY
-  const formatDateToBR = (isoDate: string): string => {
-    const [year, month, day] = isoDate.split("-");
-    return `${day}/${month}/${year}`;
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const patch = async (body: Record<string, unknown>, success: string) => {
+    const response = await apiFetch(`/api/appointments/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      toast(data.message || data.error || "Não foi possível salvar.", "error");
+      return null;
+    }
+    toast(success);
+    await load();
+    return data;
   };
 
-  // Converter DD/MM/YYYY para ISO
-  const convertToISO = (dateStr: string): string => {
-    const parts = dateStr.replace(/\D/g, "").match(/(\d{0,2})(\d{0,2})(\d{0,4})/);
-    if (!parts) return "";
-
-    const [, day, month, year] = parts;
-    if (year.length === 4 && month && day) {
-      return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
-    }
-    return "";
-  };
-
-  // Handler para input de data DD/MM/YYYY
-  const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let value = e.target.value.replace(/\D/g, "");
-
-    if (value.length > 8) value = value.slice(0, 8);
-
-    let formatted = value;
-    if (value.length >= 2) {
-      formatted = value.slice(0, 2) + "/" + value.slice(2);
-    }
-    if (value.length >= 4) {
-      formatted = value.slice(0, 2) + "/" + value.slice(2, 4) + "/" + value.slice(4);
-    }
-
-    setDateDisplay(formatted);
-
-    if (value.length === 8) {
-      const isoDate = convertToISO(formatted);
-      setFormData({ ...formData, date: isoDate });
-    } else {
-      setFormData({ ...formData, date: "" });
-    }
-  };
-
-  const fetchAppointment = async () => {
-    try {
-      const token = localStorage.getItem("adminToken");
-      const response = await fetch(`/api/appointments/${id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const isoDate = data.date.split("T")[0];
-        setFormData({
-          customerName: data.customerName,
-          customerPhone: data.customerPhone,
-          service: data.service,
-          date: isoDate,
-          time: data.time,
-          duration: data.duration || DEFAULT_DURATION_MINUTES,
-          notes: data.notes || "",
-          status: data.status,
-        });
-        setDateDisplay(formatDateToBR(isoDate));
-      }
-    } catch (err) {
-      setError("Erro ao carregar agendamento");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleUpdate = async () => {
-    setSaving(true);
-    setError("");
-
-    try {
-      const token = localStorage.getItem("adminToken");
-      const response = await fetch(`/api/appointments/${id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify(formData),
-      });
-
-      if (response.ok) {
-        setEditing(false);
-        fetchAppointment();
-      } else {
-        setError("Erro ao atualizar agendamento");
-      }
-    } catch (err) {
-      setError("Erro ao atualizar agendamento");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!confirm("Tem certeza que deseja excluir este agendamento?")) return;
-
-    setDeleting(true);
-
-    try {
-      const token = localStorage.getItem("adminToken");
-      const response = await fetch(`/api/appointments/${id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (response.ok) {
-        router.push("/admin/appointments");
-      } else {
-        setError("Erro ao excluir agendamento");
-      }
-    } catch (err) {
-      setError("Erro ao excluir agendamento");
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const handleChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
-  ) => {
-    const value = e.target.name === "duration" ? Number(e.target.value) : e.target.value;
-    setFormData({
-      ...formData,
-      [e.target.name]: value,
-    });
+  const remove = async () => {
+    if (!confirm("Excluir definitivamente? A consulta some do histórico e das estatísticas. Para desmarcar, prefira Cancelar.")) return;
+    const response = await apiFetch(`/api/appointments/${id}`, { method: "DELETE" });
+    if (response.ok) {
+      toast("Agendamento excluído.");
+      router.push("/admin/appointments");
+    } else toast("Não foi possível excluir.", "error");
   };
 
   if (loading) {
     return (
       <Layout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+        <CardListSkeleton rows={2} />
+      </Layout>
+    );
+  }
+
+  if (!appointment) {
+    return (
+      <Layout>
+        <Card>
+          <p className="text-center text-gray-600 py-8">Agendamento não encontrado.</p>
+        </Card>
+      </Layout>
+    );
+  }
+
+  const day = appointment.date.slice(0, 10);
+  const { convenio, rest } = splitNotes(appointment.notes);
+  const isPast = day < nowInBR().date;
+  const isOpen = appointment.status === "CONFIRMED" || appointment.status === "PENDING";
+
+  if (editing) {
+    const initial: AppointmentFormValues = {
+      customerName: appointment.customerName,
+      customerPhone: appointment.customerPhone,
+      service: appointment.service,
+      date: day,
+      time: appointment.time,
+      duration: appointment.duration || DEFAULT_DURATION_MINUTES,
+      notes: appointment.notes ?? "",
+      status: appointment.status,
+    };
+    return (
+      <Layout>
+        <div className="max-w-2xl space-y-4">
+          <h2 className="text-2xl font-bold text-gray-900">Editar agendamento</h2>
+          <AppointmentForm
+            initial={initial}
+            appointmentId={appointment.id}
+            submitLabel="Salvar alterações"
+            statusOptions={["CONFIRMED", "PENDING", "COMPLETED", "NO_SHOW", "CANCELLED"]}
+            onCancel={() => setEditing(false)}
+            onSubmit={async (values) => {
+              const response = await apiFetch(`/api/appointments/${id}`, { method: "PATCH", body: JSON.stringify(values) });
+              if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                return data.message || data.error || "Não foi possível salvar.";
+              }
+              toast("Alterações salvas.");
+              setEditing(false);
+              await load();
+              return null;
+            }}
+          />
         </div>
       </Layout>
     );
   }
 
+  const weekday = weekdayName(day);
+
   return (
     <Layout>
-      <div className="space-y-4">
-        {/* Header */}
-        <div>
-          <button
-            onClick={() => router.back()}
-            className="text-blue-600 font-medium mb-2 flex items-center space-x-1"
-          >
-            <svg
-              className="h-5 w-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 19l-7-7 7-7"
-              />
-            </svg>
-            <span>Voltar</span>
-          </button>
-          <h2 className="text-2xl font-bold text-gray-900">
-            Detalhes do Agendamento
-          </h2>
-        </div>
+      <div className="max-w-2xl space-y-4">
+        <button onClick={() => router.back()} className="text-blue-600 font-medium">
+          ← Voltar
+        </button>
 
-        {/* Conteúdo */}
-        {editing ? (
-          // Modo Edição
+        <Card>
           <div className="space-y-4">
-            <Card>
-              <div className="space-y-4">
-                <Input
-                  label="Nome do Paciente"
-                  name="customerName"
-                  value={formData.customerName}
-                  onChange={handleChange}
-                />
-
-                <Input
-                  label="Telefone"
-                  name="customerPhone"
-                  type="tel"
-                  value={formData.customerPhone}
-                  onChange={handleChange}
-                />
-
-                <Select
-                  label="Serviço"
-                  name="service"
-                  value={formData.service}
-                  onChange={handleChange}
-                  options={optionsWithCurrent(settings.services, formData.service)}
-                />
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Data
-                    </label>
-                    <input
-                      type="text"
-                      value={dateDisplay}
-                      onChange={handleDateChange}
-                      placeholder="DD/MM/YYYY"
-                      maxLength={10}
-                      className="w-full px-4 py-3 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                    />
-                  </div>
-
-                  <Select
-                    label="Horário"
-                    name="time"
-                    value={formData.time}
-                    onChange={handleChange}
-                    options={optionsWithCurrent(allTimes(settings), formData.time)}
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <Select
-                    label="Duração"
-                    name="duration"
-                    value={String(formData.duration)}
-                    onChange={handleChange}
-                    options={durationOptions}
-                  />
-
-                  <Select
-                    label="Status"
-                    name="status"
-                    value={formData.status}
-                    onChange={handleChange}
-                    options={statusOptions}
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Observações
-                  </label>
-                  <textarea
-                    name="notes"
-                    value={formData.notes}
-                    onChange={(e) =>
-                      setFormData({ ...formData, notes: e.target.value })
-                    }
-                    rows={3}
-                    className="w-full px-4 py-3 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-sm text-gray-500">Paciente</p>
+                <h2 className="text-xl font-bold text-gray-900">{appointment.customerName}</h2>
               </div>
-            </Card>
+              <StatusBadge status={appointment.status} />
+            </div>
 
-            {error && (
-              <Card className="bg-red-50 border-red-200">
-                <p className="text-red-800 text-sm">{error}</p>
-              </Card>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <p className="text-sm text-gray-500 mb-1">Data</p>
+                <p className="flex items-center gap-2 font-medium">
+                  <CalendarIcon className="h-5 w-5 text-gray-400" />
+                  {weekday.charAt(0).toUpperCase() + weekday.slice(1, 3)}, {formatBR(day)}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-500 mb-1">Horário</p>
+                <p className="flex items-center gap-2 font-medium">
+                  <ClockIcon className="h-5 w-5 text-gray-400" />
+                  {appointment.time}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-500 mb-1">Serviço</p>
+                <p className="font-medium">{appointment.service}</p>
+              </div>
+              <div>
+                <p className="text-sm text-gray-500 mb-1">Atendimento</p>
+                <p className="font-medium">{convenio ? (convenio === "Particular" ? "Particular" : `Convênio ${convenio}`) : "—"}</p>
+              </div>
+            </div>
+
+            {rest && (
+              <div>
+                <p className="text-sm text-gray-500 mb-1">Observações</p>
+                <p className="text-gray-900 bg-gray-50 p-3 rounded whitespace-pre-wrap">{rest}</p>
+              </div>
             )}
 
-            <div className="space-y-3">
-              <Button onClick={handleUpdate} fullWidth disabled={saving}>
-                {saving ? "Salvando..." : "Salvar Alterações"}
-              </Button>
-
-              <Button
-                variant="secondary"
-                fullWidth
-                onClick={() => setEditing(false)}
-              >
-                Cancelar
-              </Button>
-            </div>
-          </div>
-        ) : (
-          // Modo Visualização
-          <div className="space-y-4">
-            <Card>
-              <div className="space-y-4">
-                <div>
-                  <p className="text-sm text-gray-600 mb-1">Paciente</p>
-                  <p className="text-lg font-semibold text-gray-900">
-                    {formData.customerName}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-sm text-gray-600 mb-1">Telefone</p>
-                  <a
-                    href={telLink(formData.customerPhone)}
-                    className="flex items-center space-x-2 text-blue-600"
-                  >
-                    <PhoneIcon className="h-5 w-5" />
-                    <span>{formatPhone(formData.customerPhone)}</span>
-                  </a>
-                </div>
-
-                <div>
-                  <p className="text-sm text-gray-600 mb-1">Serviço</p>
-                  <p className="text-base font-medium text-gray-900">
-                    {formData.service}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm text-gray-600 mb-1">Data</p>
-                    <div className="flex items-center space-x-2">
-                      <CalendarIcon className="h-5 w-5 text-gray-400" />
-                      <span className="text-base font-medium">
-                        {formData.date.split("-").reverse().join("/")}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-600 mb-1">Horário</p>
-                    <div className="flex items-center space-x-2">
-                      <ClockIcon className="h-5 w-5 text-gray-400" />
-                      <span className="text-base font-medium">
-                        {formData.time}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm text-gray-600 mb-1">Duração</p>
-                    <p className="text-base font-medium text-gray-900">
-                      {formatDuration(formData.duration)}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="text-sm text-gray-600 mb-1">Status</p>
-                    <span
-                      className={`inline-block px-3 py-1 rounded-full text-sm font-medium ${
-                        formData.status === "CONFIRMED"
-                          ? "bg-green-100 text-green-800"
-                          : formData.status === "PENDING"
-                          ? "bg-yellow-100 text-yellow-800"
-                          : formData.status === "COMPLETED"
-                          ? "bg-blue-100 text-blue-800"
-                          : "bg-red-100 text-red-800"
-                      }`}
-                    >
-                      {
-                        statusOptions.find((s) => s.value === formData.status)
-                          ?.label
-                      }
-                    </span>
-                  </div>
-                </div>
-
-                {formData.notes && (
-                  <div>
-                    <p className="text-sm text-gray-600 mb-1">Observações</p>
-                    <p className="text-base text-gray-900 bg-gray-50 p-3 rounded">
-                      {formData.notes}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </Card>
-
-            <div className="space-y-3">
-              <Button
-                className="mb-3"
-                onClick={() => setEditing(true)}
-                fullWidth
-              >
-                Editar Agendamento
-              </Button>
-
+            <div className="flex flex-wrap gap-2">
+              <a href={telLink(appointment.customerPhone)} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 text-sm">
+                <PhoneIcon className="h-4 w-4" />
+                {formatPhone(appointment.customerPhone)}
+              </a>
               <a
-                href={whatsappLink(formData.customerPhone)}
+                href={whatsappLink(appointment.customerPhone)}
                 target="_blank"
                 rel="noopener noreferrer"
+                className="flex items-center gap-2 px-3 py-2 rounded-lg bg-green-600 text-white text-sm font-medium"
               >
-                <Button
-                  variant="success"
-                  fullWidth
-                  className="flex items-center justify-center space-x-2"
-                >
-                  <ChatBubbleLeftIcon className="h-5 w-5" />
-                  <span>Enviar WhatsApp</span>
-                </Button>
+                <ChatBubbleLeftIcon className="h-4 w-4" />
+                WhatsApp
               </a>
-
-              <Button
-                variant="danger"
-                fullWidth
-                onClick={handleDelete}
-                disabled={deleting}
-              >
-                {deleting ? "Excluindo..." : "Excluir Agendamento"}
-              </Button>
+              {appointment.conversationId && (
+                <Link
+                  href={`/admin/conversations/${appointment.conversationId}`}
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-300 text-sm"
+                >
+                  <ChatBubbleLeftRightIcon className="h-4 w-4" />
+                  Ver conversa com o bot
+                </Link>
+              )}
             </div>
+            <p className="text-xs text-gray-500">
+              {appointment.conversationId ? "Agendado pelo bot do WhatsApp" : "Agendado pelo painel"} em{" "}
+              {new Date(appointment.createdAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}
+            </p>
           </div>
+        </Card>
+
+        {appointment.status !== "CANCELLED" && (
+          <Card>
+            <p className="text-sm font-medium text-gray-700 mb-3">Marcar como</p>
+            <div className="grid grid-cols-3 gap-2">
+              {(["CONFIRMED", "COMPLETED", "NO_SHOW"] as const).map((s) => (
+                <button
+                  key={s}
+                  onClick={() => patch({ status: s }, `Marcado como ${APPOINTMENT_STATUS_LABEL[s].toLowerCase()}.`)}
+                  disabled={appointment.status === s || (s !== "CONFIRMED" && !isPast && day !== nowInBR().date)}
+                  className={`px-3 py-2 rounded-lg text-sm font-medium border disabled:opacity-40 ${
+                    appointment.status === s ? APPOINTMENT_STATUS_COLOR[s] + " border-transparent" : "bg-white border-gray-300"
+                  }`}
+                >
+                  {APPOINTMENT_STATUS_LABEL[s]}
+                </button>
+              ))}
+            </div>
+            {!isPast && day !== nowInBR().date && (
+              <p className="text-xs text-gray-500 mt-2">Concluído e Faltou ficam disponíveis no dia da consulta.</p>
+            )}
+          </Card>
         )}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Button onClick={() => setEditing(true)} fullWidth>
+            {isOpen ? "Editar ou remarcar" : "Editar"}
+          </Button>
+          {isOpen && (
+            <Button variant="danger" fullWidth onClick={() => setCancelOpen(true)}>
+              Cancelar consulta
+            </Button>
+          )}
+        </div>
+
+        {history.length > 0 && (
+          <Card>
+            <h3 className="font-semibold text-gray-900 mb-3">Outras consultas deste paciente</h3>
+            <ul className="divide-y divide-gray-100">
+              {history.slice(0, 10).map((h) => (
+                <li key={h.id}>
+                  <Link href={`/admin/appointments/${h.id}`} className="flex items-center justify-between py-2 text-sm hover:bg-gray-50 -mx-2 px-2 rounded">
+                    <span>
+                      {formatBR(h.date.slice(0, 10))} às {h.time} · {h.service}
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-full text-xs ${APPOINTMENT_STATUS_COLOR[h.status] ?? ""}`}>
+                      {APPOINTMENT_STATUS_LABEL[h.status] ?? h.status}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
+        <button onClick={remove} className="text-sm text-gray-500 hover:text-red-600 underline">
+          Excluir definitivamente
+        </button>
       </div>
+
+      {cancelOpen && (
+        <CancelDialog
+          onClose={() => setCancelOpen(false)}
+          onConfirm={async (notify) => {
+            const result = await patch({ status: "CANCELLED", notifyPatient: notify }, "Consulta cancelada.");
+            if (result && notify && result.notified === false) toast("Não foi possível avisar o paciente pelo WhatsApp.", "error");
+            setCancelOpen(false);
+          }}
+        />
+      )}
     </Layout>
   );
 }

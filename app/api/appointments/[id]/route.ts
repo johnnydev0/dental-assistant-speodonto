@@ -3,6 +3,9 @@ import { prisma } from '@/lib/prisma'
 import { isAuthorized, unauthorized } from '@/lib/auth'
 import { z } from 'zod'
 import { normalizePhone } from '@/lib/phone'
+import { APPOINTMENT_STATUSES } from '@/lib/status'
+import { zapiService } from '@/lib/zapi-service'
+import { formatBR } from '@/lib/scheduling/dates'
 import { dayRange, fromDbDate, toDbDate } from '@/lib/scheduling/dates'
 
 export const runtime = 'nodejs'
@@ -17,7 +20,9 @@ const updateSchema = z.object({
   time: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   duration: z.number().min(15).max(480).optional(),
   notes: z.string().optional(),
-  status: z.enum(['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED']).optional()
+  status: z.enum(APPOINTMENT_STATUSES).optional(),
+  // ao cancelar: avisar o paciente pelo WhatsApp
+  notifyPatient: z.boolean().optional()
 })
 
 
@@ -77,14 +82,7 @@ export async function GET(
 
   try {
     const appointment = await prisma.appointment.findUnique({
-      where: { id: context.params.id },
-      include: {
-        conversation: {
-          include: {
-            messages: true
-          }
-        }
-      }
+      where: { id: context.params.id }
     })
 
     if (!appointment) {
@@ -129,7 +127,8 @@ export async function PATCH(
       )
     }
 
-    const updateData: any = { ...data }
+    const { notifyPatient, ...fields } = data
+    const updateData: any = { ...fields }
     if (data.customerPhone) updateData.customerPhone = normalizePhone(data.customerPhone)
 
     // Tratar timezone da data
@@ -173,7 +172,29 @@ export async function PATCH(
       data: updateData
     })
 
-    return NextResponse.json(appointment)
+    // Aviso ao paciente quando a clínica cancela pelo painel
+    let notified: boolean | undefined
+    if (notifyPatient && data.status === 'CANCELLED' && currentAppointment.status !== 'CANCELLED') {
+      try {
+        await zapiService.sendText({
+          phone: appointment.customerPhone,
+          message:
+            `Olá, ${appointment.customerName.split(' ')[0]}! Aqui é da Clínica SpeOdonto.
+
+` +
+            `Sua consulta de ${appointment.service} em ${formatBR(fromDbDate(appointment.date))} às ${appointment.time} foi *cancelada*.
+
+` +
+            `Se quiser remarcar, é só responder esta mensagem. 😊`
+        })
+        notified = true
+      } catch (err) {
+        console.error('⚠️ Falha ao avisar paciente do cancelamento:', err)
+        notified = false
+      }
+    }
+
+    return NextResponse.json({ ...appointment, notified })
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(

@@ -43,6 +43,7 @@ const STATUSES = [
   { value: "active", label: "Todas, exceto canceladas" },
   { value: "confirmed", label: "Só a realizar (confirmadas/pendentes)" },
   { value: "completed", label: "Só concluídas" },
+  { value: "no_show", label: "Só faltas" },
   { value: "cancelled", label: "Só canceladas" },
   { value: "all", label: "Todas, inclusive canceladas" },
 ];

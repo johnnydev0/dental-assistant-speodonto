@@ -6,6 +6,7 @@ import Layout from '@/components/Layout'
 import Card from '@/components/Card'
 import Button from '@/components/Button'
 import Input from '@/components/Input'
+import { useToast } from '@/components/Toast'
 
 // Templates de receitas comuns
 const templates = [
@@ -57,6 +58,7 @@ Orientações:
 
 export default function NewPrescriptionPage() {
   const router = useRouter()
+  const toast = useToast()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [patientName, setPatientName] = useState('')
@@ -80,7 +82,9 @@ export default function NewPrescriptionPage() {
       })
 
       if (response.ok) {
-        router.push('/admin/prescriptions')
+        const created = await response.json().catch(() => null)
+        toast('Receita salva.')
+        router.push(created?.id ? `/admin/prescriptions/${created.id}/print` : '/admin/prescriptions')
       } else {
         setError('Erro ao criar receita')
       }
@@ -201,7 +205,7 @@ export default function NewPrescriptionPage() {
               type="button"
               variant="secondary"
               fullWidth
-              onClick={() => navigator.clipboard.writeText(content).then(() => alert('Receita copiada!'))}
+              onClick={() => navigator.clipboard.writeText(content).then(() => toast('Receita copiada.'))}
               disabled={!content}
             >
               Copiar Receita

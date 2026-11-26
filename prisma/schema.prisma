@@ -90,6 +90,7 @@ enum AppointmentStatus {
   CONFIRMED
   COMPLETED
   CANCELLED
+  NO_SHOW // paciente faltou
 }
 
 enum ConversationStatus {
@@ -110,4 +111,11 @@ model Setting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+// Pacientes com o bot pausado (um atendente humano assumiu a conversa)
+model PausedChat {
+  phoneNumber String   @id
+  reason      String?
+  pausedAt    DateTime @default(now())
 }

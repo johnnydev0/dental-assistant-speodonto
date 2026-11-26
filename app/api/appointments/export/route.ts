@@ -4,23 +4,20 @@ import { isAuthorized, unauthorized } from "@/lib/auth";
 import { formatPhone } from "@/lib/phone";
 import { dayRange, formatBR, fromDbDate, isValidYmd, weekdayName, TIMEZONE } from "@/lib/scheduling/dates";
 import { buildCsv, buildXlsx } from "@/lib/export/xlsx";
+import { APPOINTMENT_STATUS_LABEL, splitNotes } from "@/lib/status";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const STATUS_LABEL: Record<string, string> = {
-  PENDING: "Pendente",
-  CONFIRMED: "Confirmado",
-  COMPLETED: "Concluído",
-  CANCELLED: "Cancelado",
-};
+const STATUS_LABEL = APPOINTMENT_STATUS_LABEL;
 
 // Filtros de status aceitos em ?status=
 const STATUS_FILTERS: Record<string, string[] | null> = {
-  active: ["PENDING", "CONFIRMED", "COMPLETED"],
+  active: ["PENDING", "CONFIRMED", "COMPLETED", "NO_SHOW"],
   all: null,
   confirmed: ["PENDING", "CONFIRMED"],
   completed: ["COMPLETED"],
+  no_show: ["NO_SHOW"],
   cancelled: ["CANCELLED"],
 };
 
@@ -38,14 +35,6 @@ const HEADER = [
   "Criado em",
 ];
 const WIDTHS = [12, 15, 9, 30, 17, 28, 22, 12, 9, 40, 17];
-
-/** O bot grava "Particular" ou "Convênio: X" nas observações; separa isso do resto do texto */
-function splitNotes(notes: string | null): { convenio: string; rest: string } {
-  const text = (notes ?? "").trim();
-  const match = text.match(/^(Particular|Conv[eê]nio:\s*[^\n]+)\s*\n?([\s\S]*)$/i);
-  if (!match) return { convenio: "", rest: text };
-  return { convenio: match[1].replace(/^Conv[eê]nio:\s*/i, ""), rest: match[2].trim() };
-}
 
 const createdAtFormat = new Intl.DateTimeFormat("pt-BR", {
   timeZone: TIMEZONE,

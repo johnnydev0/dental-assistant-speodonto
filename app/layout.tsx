@@ -5,9 +5,9 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Clínica Odontológica - Gestão de Consultório",
+  title: "Clínica Speodonto — Painel",
   description:
-    "Sistema de agendamento inteligente para consultórios odontológicos",
+    "Painel de agendamentos da Clínica Speodonto",
 };
 
 export default function RootLayout({

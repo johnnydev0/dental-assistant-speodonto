@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { isAuthorized, unauthorized } from '@/lib/auth'
 import { z } from 'zod'
-import { normalizePhone } from '@/lib/phone'
+import { normalizePhone, phoneVariants } from '@/lib/phone'
+import { APPOINTMENT_STATUSES } from '@/lib/status'
 import { dayRange, fromDbDate, toDbDate } from '@/lib/scheduling/dates'
 
 // Schema de validação
@@ -14,7 +15,7 @@ const appointmentSchema = z.object({
   time: z.string().regex(/^\d{2}:\d{2}$/),
   duration: z.number().min(15).max(480).optional(), // 15 min a 8 horas
   notes: z.string().optional(),
-  status: z.enum(['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED']).optional()
+  status: z.enum(APPOINTMENT_STATUSES).optional()
 })
 
 // Função para verificar conflito de horários
@@ -87,8 +88,17 @@ export async function GET(request: NextRequest) {
     // order=desc: mais recentes primeiro (usado no filtro "Todos")
     const direction = searchParams.get('order') === 'desc' ? 'desc' : 'asc'
 
-    if (status) {
-      where.status = status
+    // status: um valor, lista separada por vírgula, ou "active" (tudo menos cancelado)
+    if (status === 'active') {
+      where.status = { not: 'CANCELLED' }
+    } else if (status) {
+      const list = status.split(',').filter((s) => (APPOINTMENT_STATUSES as readonly string[]).includes(s))
+      if (list.length > 0) where.status = { in: list }
+    }
+
+    const phone = searchParams.get('phone')
+    if (phone) {
+      where.customerPhone = { in: phoneVariants(phone) }
     }
 
     const appointments = await prisma.appointment.findMany({

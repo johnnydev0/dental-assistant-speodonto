@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { zapiService } from "@/lib/zapi-service";
 import { runSchedulingAgent, type AgentAction, type HistoryMessage } from "@/lib/scheduling/agent";
+import { isBotPaused } from "@/lib/paused-chats";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -146,6 +147,13 @@ export async function POST(request: NextRequest) {
     await prisma.message.create({
       data: { conversationId: conversation.id, role: "USER", content: messageText },
     });
+
+    // Atendente humano assumiu este paciente: o bot só registra a mensagem
+    if (await isBotPaused(phoneNumber)) {
+      await prisma.conversation.update({ where: { id: conversation.id }, data: { status: "WAITING_AGENT" } });
+      console.log("⏸️ Bot pausado para este paciente; mensagem registrada sem resposta");
+      return NextResponse.json({ status: "paused", conversationId: conversation.id });
+    }
 
     let reply: string;
     let actions: AgentAction[] = [];

@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation'
 import Layout from '@/components/Layout'
 import Card from '@/components/Card'
 import Button from '@/components/Button'
-import { PlusIcon, MagnifyingGlassIcon, DocumentTextIcon } from '@heroicons/react/24/outline'
+import { PlusIcon, MagnifyingGlassIcon, DocumentTextIcon, PrinterIcon, ChatBubbleLeftIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline'
+import { useToast } from '@/components/Toast'
 
 interface Prescription {
   id: string
@@ -16,6 +17,7 @@ interface Prescription {
 
 export default function PrescriptionsPage() {
   const router = useRouter()
+  const toast = useToast()
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
@@ -106,18 +108,37 @@ export default function PrescriptionsPage() {
                       : prescription.content}
                   </div>
 
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    fullWidth
-                    onClick={() => {
-                      // Copiar para clipboard
-                      navigator.clipboard.writeText(prescription.content)
-                      alert('Receita copiada!')
-                    }}
-                  >
-                    Copiar Receita
-                  </Button>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      onClick={() => router.push(`/admin/prescriptions/${prescription.id}/print`)}
+                      className="flex items-center justify-center gap-1 px-2 py-2 rounded-lg border border-gray-300 text-sm"
+                    >
+                      <PrinterIcon className="h-4 w-4" /> Imprimir
+                    </button>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(
+                        `Receita — Clínica SpeOdonto\nPaciente: ${prescription.patientName}\n\n${prescription.content}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-1 px-2 py-2 rounded-lg bg-green-600 text-white text-sm"
+                    >
+                      <ChatBubbleLeftIcon className="h-4 w-4" /> WhatsApp
+                    </a>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(prescription.content)
+                          toast('Receita copiada.')
+                        } catch {
+                          toast('Não foi possível copiar.', 'error')
+                        }
+                      }}
+                      className="flex items-center justify-center gap-1 px-2 py-2 rounded-lg border border-gray-300 text-sm"
+                    >
+                      <ClipboardDocumentIcon className="h-4 w-4" /> Copiar
+                    </button>
+                  </div>
                 </div>
               </Card>
             ))}
