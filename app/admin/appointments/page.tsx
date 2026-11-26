@@ -15,6 +15,8 @@ import {
   XMarkIcon
 } from '@heroicons/react/24/outline'
 import { useRouter } from 'next/navigation'
+import { formatPhone, telLink } from '@/lib/phone'
+import { addDays, nowInBR } from '@/lib/scheduling/dates'
 
 interface Appointment {
   id: string
@@ -52,32 +54,29 @@ export default function AppointmentsPage() {
       setLoading(true)
       const token = localStorage.getItem('adminToken')
 
+      const today = nowInBR().date
       let url = '/api/appointments'
       let startDate = ''
       let endDate = ''
 
       if (filter === 'today') {
-        const today = new Date().toISOString().split('T')[0]
-        url += `?startDate=${today}&endDate=${today}`
         startDate = today
         endDate = today
       } else if (filter === 'upcoming') {
-        const today = new Date().toISOString().split('T')[0]
-        const nextMonth = new Date()
-        nextMonth.setMonth(nextMonth.getMonth() + 1)
-        const nextMonthStr = nextMonth.toISOString().split('T')[0]
-        url += `?startDate=${today}&endDate=${nextMonthStr}`
         startDate = today
-        endDate = nextMonthStr
+        endDate = addDays(today, 30)
       }
+      url += startDate ? `?startDate=${startDate}&endDate=${endDate}` : '?order=desc'
 
       const [appointmentsRes, blockedSlotsRes] = await Promise.all([
         fetch(url, {
           headers: { 'Authorization': `Bearer ${token}` }
         }),
-        fetch(`/api/blocked-slots?startDate=${startDate}&endDate=${endDate}`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
+        startDate
+          ? fetch(`/api/blocked-slots?startDate=${startDate}&endDate=${endDate}`, {
+              headers: { 'Authorization': `Bearer ${token}` }
+            })
+          : Promise.resolve(null)
       ])
 
       if (appointmentsRes.ok) {
@@ -85,7 +84,7 @@ export default function AppointmentsPage() {
         setAppointments(data)
       }
 
-      if (blockedSlotsRes.ok) {
+      if (blockedSlotsRes?.ok) {
         const data = await blockedSlotsRes.json()
         setBlockedSlots(data)
       }
@@ -116,42 +115,43 @@ export default function AppointmentsPage() {
     return labels[status as keyof typeof labels] || status
   }
 
+  // Agrupa por dia (YYYY-MM-DD), na ordem do filtro; dentro do dia, por horário
   const groupByDate = (appointments: Appointment[], blockedSlots: BlockedTimeSlot[]) => {
     const grouped: { [key: string]: { appointments: Appointment[], blockedSlots: BlockedTimeSlot[] } } = {}
+    const bucket = (iso: string) => {
+      const key = iso.slice(0, 10)
+      if (!grouped[key]) grouped[key] = { appointments: [], blockedSlots: [] }
+      return grouped[key]
+    }
 
-    appointments.forEach((apt) => {
-      const date = new Date(apt.date).toLocaleDateString('pt-BR', {
+    appointments.forEach((apt) => bucket(apt.date).appointments.push(apt))
+    blockedSlots.forEach((slot) => bucket(slot.date).blockedSlots.push(slot))
+
+    const keys = Object.keys(grouped).sort()
+    if (filter === 'all') keys.reverse()
+
+    return keys.map((key) => {
+      const day = grouped[key]
+      day.appointments.sort((a, b) => a.time.localeCompare(b.time))
+      day.blockedSlots.sort((a, b) => a.startTime.localeCompare(b.startTime))
+      const label = new Date(key + 'T12:00:00Z').toLocaleDateString('pt-BR', {
         weekday: 'long',
         day: '2-digit',
-        month: 'long'
+        month: 'long',
+        ...(filter === 'all' ? { year: 'numeric' as const } : {}),
+        timeZone: 'UTC'
       })
-      if (!grouped[date]) {
-        grouped[date] = { appointments: [], blockedSlots: [] }
-      }
-      grouped[date].appointments.push(apt)
+      return [label, day] as const
     })
-
-    blockedSlots.forEach((slot) => {
-      const date = new Date(slot.date).toLocaleDateString('pt-BR', {
-        weekday: 'long',
-        day: '2-digit',
-        month: 'long'
-      })
-      if (!grouped[date]) {
-        grouped[date] = { appointments: [], blockedSlots: [] }
-      }
-      grouped[date].blockedSlots.push(slot)
-    })
-
-    return grouped
   }
 
   const filteredAppointments = search.trim()
     ? appointments.filter((apt: Appointment) => {
-        const q = search.toLowerCase()
+        const q = search.toLowerCase().trim()
+        const digits = q.replace(/\D/g, '')
         return (
           apt.customerName.toLowerCase().includes(q) ||
-          apt.customerPhone.includes(q)
+          (digits.length >= 3 && apt.customerPhone.replace(/\D/g, '').includes(digits))
         )
       })
     : appointments
@@ -233,9 +233,9 @@ export default function AppointmentsPage() {
           <div className="flex items-center justify-center py-12">
             <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
           </div>
-        ) : Object.keys(groupedAppointments).length > 0 ? (
+        ) : groupedAppointments.length > 0 ? (
           <div className="space-y-6">
-            {Object.entries(groupedAppointments).map(([date, data]) => (
+            {groupedAppointments.map(([date, data]) => (
               <div key={date}>
                 <h3 className="text-sm font-semibold text-gray-700 uppercase mb-3 sticky top-16 bg-gray-50 py-2">
                   {date}
@@ -294,11 +294,11 @@ export default function AppointmentsPage() {
                         <div className="flex items-center space-x-2">
                           <PhoneIcon className="h-4 w-4 text-gray-400" />
                           <a
-                            href={`tel:${appointment.customerPhone}`}
+                            href={telLink(appointment.customerPhone)}
                             className="text-sm text-blue-600"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {appointment.customerPhone}
+                            {formatPhone(appointment.customerPhone)}
                           </a>
                         </div>
 

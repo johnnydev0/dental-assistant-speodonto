@@ -4,6 +4,9 @@ import { isAuthorized, unauthorized } from '@/lib/auth'
 
 export const dynamic = 'force-dynamic'
 
+// Conversa com esse número de mensagens sem virar agendamento merece atenção
+const LONG_CONVERSATION = 8
+
 export async function GET(request: NextRequest) {
   if (!isAuthorized(request)) return unauthorized()
 
@@ -54,17 +57,16 @@ export async function GET(request: NextRequest) {
       const lastAppointment = conv.appointments[0]
       const extractedData = context?.lastExtractedData
 
-      // Detectar problemas
+      // Pontos de atenção (fluxo atual do bot)
       const hasProblems = {
-        missingName: !!(lastAppointment && (!lastAppointment.customerName || lastAppointment.customerName.trim() === '')),
-        noAppointment: conv.status === 'CLOSED' && conv._count.appointments === 0,
-        extractionFailed: !!(context?.lastExtractedData && !lastAppointment),
+        waitingAgent: conv.status === 'WAITING_AGENT',
+        noAppointment: conv._count.appointments === 0 && conv._count.messages >= LONG_CONVERSATION,
       }
 
       return {
         id: conv.id,
         phoneNumber: conv.phoneNumber,
-        customerName: context?.customerName || null,
+        customerName: context?.customerName || lastAppointment?.customerName || context?.name || null,
         lastMessage: lastMessage?.content || 'Sem mensagens',
         lastMessageAt: lastMessage?.timestamp || conv.createdAt,
         messageCount: conv._count.messages,

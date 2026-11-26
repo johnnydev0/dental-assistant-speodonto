@@ -7,6 +7,9 @@ import Card from "@/components/Card";
 import Button from "@/components/Button";
 import Input from "@/components/Input";
 import Select from "@/components/Select";
+import { DEFAULT_DURATION_MINUTES, SERVICES, optionsWithCurrent } from "@/lib/catalog";
+import { VALID_TIMES } from "@/lib/scheduling/dates";
+import { formatPhone, telLink, whatsappLink } from "@/lib/phone";
 import {
   PhoneIcon,
   CalendarIcon,
@@ -14,18 +17,6 @@ import {
   ChatBubbleLeftIcon,
 } from "@heroicons/react/24/outline";
 
-const serviceOptions = [
-  { value: "Avaliação", label: "Avaliação" },
-  { value: "Limpeza", label: "Limpeza" },
-  { value: "Canal", label: "Tratamento de Canal" },
-  { value: "Extração", label: "Extração" },
-  { value: "Clareamento", label: "Clareamento" },
-  { value: "Restauração", label: "Restauração" },
-  { value: "Prótese", label: "Prótese" },
-  { value: "Ortodontia", label: "Ortodontia" },
-  { value: "Implante", label: "Implante" },
-  { value: "Outro", label: "Outro" },
-];
 
 const statusOptions = [
   { value: "PENDING", label: "Pendente" },
@@ -74,7 +65,7 @@ export default function AppointmentDetailPage() {
     service: "",
     date: "",
     time: "",
-    duration: 30,
+    duration: DEFAULT_DURATION_MINUTES,
     notes: "",
     status: "CONFIRMED",
   });
@@ -141,7 +132,7 @@ export default function AppointmentDetailPage() {
           service: data.service,
           date: isoDate,
           time: data.time,
-          duration: data.duration || 30,
+          duration: data.duration || DEFAULT_DURATION_MINUTES,
           notes: data.notes || "",
           status: data.status,
         });
@@ -281,7 +272,7 @@ export default function AppointmentDetailPage() {
                   name="service"
                   value={formData.service}
                   onChange={handleChange}
-                  options={serviceOptions}
+                  options={optionsWithCurrent(SERVICES, formData.service)}
                 />
 
                 <div className="grid grid-cols-2 gap-3">
@@ -299,12 +290,12 @@ export default function AppointmentDetailPage() {
                     />
                   </div>
 
-                  <Input
+                  <Select
                     label="Horário"
                     name="time"
-                    type="time"
                     value={formData.time}
                     onChange={handleChange}
+                    options={optionsWithCurrent(VALID_TIMES, formData.time)}
                   />
                 </div>
 
@@ -378,11 +369,11 @@ export default function AppointmentDetailPage() {
                 <div>
                   <p className="text-sm text-gray-600 mb-1">Telefone</p>
                   <a
-                    href={`tel:${formData.customerPhone}`}
+                    href={telLink(formData.customerPhone)}
                     className="flex items-center space-x-2 text-blue-600"
                   >
                     <PhoneIcon className="h-5 w-5" />
-                    <span>{formData.customerPhone}</span>
+                    <span>{formatPhone(formData.customerPhone)}</span>
                   </a>
                 </div>
 
@@ -399,9 +390,7 @@ export default function AppointmentDetailPage() {
                     <div className="flex items-center space-x-2">
                       <CalendarIcon className="h-5 w-5 text-gray-400" />
                       <span className="text-base font-medium">
-                        {new Date(
-                          formData.date + "T00:00:00"
-                        ).toLocaleDateString("pt-BR")}
+                        {formData.date.split("-").reverse().join("/")}
                       </span>
                     </div>
                   </div>
@@ -467,11 +456,9 @@ export default function AppointmentDetailPage() {
               </Button>
 
               <a
-                href={`https://wa.me/+55${formData.customerPhone.replace(
-                  /\D/g,
-                  ""
-                )}`}
+                href={whatsappLink(formData.customerPhone)}
                 target="_blank"
+                rel="noopener noreferrer"
               >
                 <Button
                   variant="success"

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { apiFetch } from '@/lib/api-client'
+import { formatPhone } from '@/lib/phone'
 import Link from 'next/link'
 import { formatDistanceToNow, format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -39,9 +40,8 @@ interface Conversation {
   lastAppointment: Appointment | null
   extractedData: ExtractedData | null
   hasProblems: {
-    missingName: boolean
+    waitingAgent: boolean
     noAppointment: boolean
-    extractionFailed: boolean
   }
   problemFlags: string[]
 }
@@ -87,9 +87,8 @@ export default function ConversationsPage() {
     if (flags.length === 0) return null
 
     const labels: { [key: string]: string } = {
-      missingName: 'Sem Nome',
-      noAppointment: 'Sem Agendamento',
-      extractionFailed: 'Falha na Extração'
+      waitingAgent: 'Aguardando atendente',
+      noAppointment: 'Conversa longa sem agendamento'
     }
 
     return (
@@ -118,7 +117,7 @@ export default function ConversationsPage() {
     <div className="min-h-screen bg-gray-50 pb-20">
       <div className="max-w-6xl mx-auto p-4">
         <div className="bg-white rounded-lg shadow-sm mb-4 p-4">
-          <h1 className="text-2xl font-bold text-gray-900 mb-4">Conversas - Debug</h1>
+          <h1 className="text-2xl font-bold text-gray-900 mb-4">Conversas</h1>
 
           {/* Filters */}
           <div className="mb-4">
@@ -243,10 +242,10 @@ export default function ConversationsPage() {
                           conversation.status === 'CLOSED' ? 'bg-gray-100 text-gray-700' :
                           'bg-yellow-100 text-yellow-700'
                         }`}>
-                          {conversation.status}
+                          {({ ACTIVE: 'Em andamento', WAITING_AGENT: 'Aguardando atendente', CLOSED: 'Encerrada' } as Record<string, string>)[conversation.status] || conversation.status}
                         </span>
                       </div>
-                      <p className="text-sm text-gray-500">{conversation.phoneNumber}</p>
+                      <p className="text-sm text-gray-500">{formatPhone(conversation.phoneNumber)}</p>
                     </div>
                     <div className="text-right">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">

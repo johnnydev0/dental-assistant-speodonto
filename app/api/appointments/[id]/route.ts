@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { isAuthorized, unauthorized } from '@/lib/auth'
 import { z } from 'zod'
+import { normalizePhone } from '@/lib/phone'
+import { dayRange, fromDbDate, toDbDate } from '@/lib/scheduling/dates'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -32,7 +34,7 @@ async function checkTimeConflict(
 
   const existingAppointments = await prisma.appointment.findMany({
     where: {
-      date: date,
+      date: dayRange(fromDbDate(date)),
       status: {
         not: 'CANCELLED'
       },
@@ -128,12 +130,13 @@ export async function PATCH(
     }
 
     const updateData: any = { ...data }
+    if (data.customerPhone) updateData.customerPhone = normalizePhone(data.customerPhone)
 
     // Tratar timezone da data
     let parsedDate: Date | null = null
     if (data.date) {
       const dateOnly = data.date.split('T')[0] // Extrai apenas YYYY-MM-DD
-      parsedDate = new Date(dateOnly + 'T12:00:00')
+      parsedDate = toDbDate(dateOnly)
       updateData.date = parsedDate
     }
 

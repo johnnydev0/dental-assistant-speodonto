@@ -7,19 +7,17 @@ import Card from "@/components/Card";
 import Button from "@/components/Button";
 import Input from "@/components/Input";
 import Select from "@/components/Select";
+import { DEFAULT_DURATION_MINUTES, SERVICES, optionsWithCurrent } from "@/lib/catalog";
+import { VALID_TIMES } from "@/lib/scheduling/dates";
+
+const timeOptions = [
+  { value: "", label: "Selecione" },
+  ...VALID_TIMES.map((t) => ({ value: t, label: t })),
+];
 
 const serviceOptions = [
   { value: "", label: "Selecione um serviço" },
-  { value: "Avaliação", label: "Avaliação" },
-  { value: "Limpeza", label: "Limpeza" },
-  { value: "Canal", label: "Tratamento de Canal" },
-  { value: "Extração", label: "Extração" },
-  { value: "Clareamento", label: "Clareamento" },
-  { value: "Restauração", label: "Restauração" },
-  { value: "Prótese", label: "Prótese" },
-  { value: "Ortodontia", label: "Ortodontia" },
-  { value: "Implante", label: "Implante" },
-  { value: "Outro", label: "Outro" },
+  ...optionsWithCurrent(SERVICES),
 ];
 
 const statusOptions = [
@@ -40,7 +38,7 @@ export default function NewAppointmentPage() {
     service: "",
     date: "",
     time: "",
-    duration: 60, // Duração fixa de 1 hora
+    duration: DEFAULT_DURATION_MINUTES,
     notes: "",
     status: "CONFIRMED",
   });
@@ -223,19 +221,14 @@ export default function NewAppointmentPage() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Horário *
-                  </label>
-                  <input
-                    type="time"
-                    name="time"
-                    value={formData.time}
-                    onChange={handleChange}
-                    required
-                    className="w-full px-4 py-3 text-base border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
+                <Select
+                  label="Horário *"
+                  name="time"
+                  value={formData.time}
+                  onChange={handleChange}
+                  options={timeOptions}
+                  required
+                />
               </div>
 
               <Select

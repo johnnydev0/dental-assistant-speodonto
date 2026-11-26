@@ -9,6 +9,8 @@ interface Stats {
   totalAppointments: number
   appointmentsThisMonth: number
   totalConversations: number
+  conversionRate: number
+  conversionWindow: { patientsTalked: number; patientsBooked: number }
   appointmentsByStatus: Array<{ status: string; count: number }>
   topServices: Array<{ service: string; count: number }>
   popularTimes: Array<{ time: string; count: number }>
@@ -84,11 +86,10 @@ export default function StatsPage() {
           </Card>
 
           <Card>
-            <p className="text-sm text-gray-600 mb-1">Taxa Conversão</p>
-            <p className="text-3xl font-bold text-orange-600">
-              {stats.totalConversations > 0
-                ? Math.round((stats.totalAppointments / stats.totalConversations) * 100)
-                : 0}%
+            <p className="text-sm text-gray-600 mb-1">Conversão (30 dias)</p>
+            <p className="text-3xl font-bold text-orange-600">{stats.conversionRate}%</p>
+            <p className="text-xs text-gray-500 mt-1">
+              {stats.conversionWindow.patientsBooked} de {stats.conversionWindow.patientsTalked} pacientes agendaram pelo bot
             </p>
           </Card>
         </div>

@@ -14,6 +14,7 @@ interface Stats {
   totalAppointments: number
   appointmentsThisMonth: number
   totalConversations: number
+  upcomingCount: number
   upcomingAppointments: Array<{
     id: string
     customerName: string
@@ -89,7 +90,7 @@ export default function AdminDashboard() {
                 <p className="text-2xl font-bold text-gray-900">
                   {stats?.totalAppointments || 0}
                 </p>
-                <p className="text-xs text-gray-600">Total</p>
+                <p className="text-xs text-gray-600">Total (sem canceladas)</p>
               </div>
             </div>
           </Card>
@@ -129,9 +130,9 @@ export default function AdminDashboard() {
               </div>
               <div>
                 <p className="text-2xl font-bold text-gray-900">
-                  {stats?.upcomingAppointments?.length || 0}
+                  {stats?.upcomingCount || 0}
                 </p>
-                <p className="text-xs text-gray-600">Próximos</p>
+                <p className="text-xs text-gray-600">Próximos 7 dias</p>
               </div>
             </div>
           </Card>
@@ -145,7 +146,7 @@ export default function AdminDashboard() {
 
           {stats?.upcomingAppointments && stats.upcomingAppointments.length > 0 ? (
             <div className="space-y-3">
-              {stats.upcomingAppointments.slice(0, 5).map((appointment) => (
+              {stats.upcomingAppointments.slice(0, 8).map((appointment) => (
                 <Card key={appointment.id}>
                   <div className="flex items-center justify-between">
                     <div className="flex-1">

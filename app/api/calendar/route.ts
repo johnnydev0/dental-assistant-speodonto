@@ -35,7 +35,8 @@ export async function GET(request: NextRequest) {
         date: {
           gte: firstDay,
           lte: lastDay
-        }
+        },
+        status: { not: 'CANCELLED' }
       },
       orderBy: [
         { date: 'asc' },

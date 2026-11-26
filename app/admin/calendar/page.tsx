@@ -106,8 +106,28 @@ export default function CalendarPage() {
     setShowDayDetailsModal(true)
   }
 
+  // Consultas que ficariam dentro do bloqueio: pede confirmação antes de bloquear
+  const confirmAffected = (): boolean => {
+    if (!selectedDate) return false
+    const affected = getAppointmentsForDateStr(selectedDate).filter((apt) =>
+      blockType === 'full-day' ? true : apt.time >= startTime && apt.time < endTime
+    )
+    if (affected.length === 0) return true
+    const list = affected.map((apt) => `• ${apt.time} — ${apt.customerName} (${apt.service})`).join('\n')
+    const count = affected.length === 1 ? 'há 1 consulta marcada' : `há ${affected.length} consultas marcadas`
+    return confirm(
+      `Atenção: ${count} nesse período:\n\n${list}\n\n` +
+        'O bloqueio não cancela nem avisa esses pacientes. Deseja bloquear mesmo assim?'
+    )
+  }
+
   const blockDate = async () => {
     if (!selectedDate) return
+    if (blockType === 'time-range' && (!startTime || !endTime)) {
+      alert('Informe o horário de início e fim')
+      return
+    }
+    if (!confirmAffected()) return
 
     try {
       if (blockType === 'full-day') {

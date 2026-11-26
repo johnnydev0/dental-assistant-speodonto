@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { apiFetch } from '@/lib/api-client'
+import { formatPhone } from '@/lib/phone'
 import { useParams, useRouter } from 'next/navigation'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
@@ -105,7 +106,7 @@ export default function ConversationDetailPage() {
               <h1 className="font-semibold text-gray-900">
                 {conversation.customerName || 'Cliente sem nome'}
               </h1>
-              <p className="text-sm text-gray-500">{conversation.phoneNumber}</p>
+              <p className="text-sm text-gray-500">{formatPhone(conversation.phoneNumber)}</p>
             </div>
           </div>
         </div>

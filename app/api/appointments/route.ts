@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { isAuthorized, unauthorized } from '@/lib/auth'
 import { z } from 'zod'
+import { normalizePhone } from '@/lib/phone'
+import { dayRange, fromDbDate, toDbDate } from '@/lib/scheduling/dates'
 
 // Schema de validação
 const appointmentSchema = z.object({
@@ -29,7 +31,7 @@ async function checkTimeConflict(
   // Buscar agendamentos no mesmo dia (exceto cancelados)
   const existingAppointments = await prisma.appointment.findMany({
     where: {
-      date: date,
+      date: dayRange(fromDbDate(date)),
       status: {
         not: 'CANCELLED'
       },
@@ -79,11 +81,11 @@ export async function GET(request: NextRequest) {
     const where: any = {}
 
     if (startDate && endDate) {
-      where.date = {
-        gte: new Date(startDate + 'T00:00:00'),
-        lte: new Date(endDate + 'T23:59:59')
-      }
+      where.date = dayRange(startDate, endDate)
     }
+
+    // order=desc: mais recentes primeiro (usado no filtro "Todos")
+    const direction = searchParams.get('order') === 'desc' ? 'desc' : 'asc'
 
     if (status) {
       where.status = status
@@ -92,8 +94,8 @@ export async function GET(request: NextRequest) {
     const appointments = await prisma.appointment.findMany({
       where,
       orderBy: [
-        { date: 'asc' },
-        { time: 'asc' }
+        { date: direction },
+        { time: direction }
       ]
     })
 
@@ -120,7 +122,7 @@ export async function POST(request: NextRequest) {
     // Criar data ao meio-dia para evitar problemas de timezone
     // Extrai apenas YYYY-MM-DD e adiciona T12:00:00
     const dateOnly = data.date.split('T')[0] // Pega apenas "2024-11-18" de "2024-11-18T00:00:00.000Z"
-    const appointmentDate = new Date(dateOnly + 'T12:00:00')
+    const appointmentDate = toDbDate(dateOnly)
     const duration = data.duration || 60 // Padrão: 60 minutos
 
     // Verificar conflito de horários
@@ -143,7 +145,7 @@ export async function POST(request: NextRequest) {
     const appointment = await prisma.appointment.create({
       data: {
         customerName: data.customerName,
-        customerPhone: data.customerPhone,
+        customerPhone: normalizePhone(data.customerPhone),
         service: data.service,
         date: appointmentDate,
         time: data.time,

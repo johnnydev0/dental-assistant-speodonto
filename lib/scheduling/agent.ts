@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { prisma } from "@/lib/prisma";
 import { zapiService } from "@/lib/zapi-service";
 import conveniosData from "@/lib/convenios.json";
+import { SERVICES } from "@/lib/catalog";
 import {
   AFTERNOON_TIMES,
   MORNING_TIMES,
@@ -519,7 +520,8 @@ Atendimento: segunda a sexta. Horários das consultas: manhã ${MORNING_TIMES.jo
 Valores: "Os valores são informados durante a consulta de avaliação."
 
 === SERVIÇOS ===
-Limpeza/Profilaxia, Avaliação/Consulta inicial, Canal, Extração, Clareamento, Restauração, Implantes, Aparelho ortodôntico, Manutenção de aparelho, Prótese, Conserto de prótese, Periodontia, Atendimento domiciliar.
+${SERVICES.filter((x) => x !== "Outro").join(", ")}.
+Use no agendamento o nome do serviço exatamente como nesta lista.
 Geralmente não cobertos por convênio (particular): canal, implantes, aparelho ortodôntico, clareamento, prótese completa.
 
 === CONVÊNIOS ACEITOS ===

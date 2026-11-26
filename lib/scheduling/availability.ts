@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { phoneVariants } from "@/lib/phone";
 import {
   MAX_DAYS_AHEAD,
   VALID_TIMES,
@@ -160,7 +161,7 @@ export async function checkSlot(
 export async function getUpcomingAppointments(phoneNumber: string) {
   return prisma.appointment.findMany({
     where: {
-      customerPhone: phoneNumber,
+      customerPhone: { in: phoneVariants(phoneNumber) },
       status: { in: ["PENDING", "CONFIRMED"] },
       date: { gte: dayRange(nowInBR().date).gte },
     },

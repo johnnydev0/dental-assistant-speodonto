@@ -36,13 +36,13 @@ export async function GET(
     const formattedConversation = {
       id: conversation.id,
       phoneNumber: conversation.phoneNumber,
-      customerName: context?.customerName || null,
+      customerName: context?.customerName || context?.name || null,
       service: context?.service || null,
       date: context?.date || null,
       time: context?.time || null,
       messages: conversation.messages.map(msg => ({
         id: msg.id,
-        role: msg.role,
+        role: msg.role.toLowerCase(),
         content: msg.content,
         createdAt: msg.timestamp
       })),
